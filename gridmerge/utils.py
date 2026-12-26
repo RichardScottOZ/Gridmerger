@@ -8,10 +8,28 @@ This module provides helper functions for:
 """
 
 import os
-from typing import List, Dict, Optional, Tuple, Any
+from typing import List, Dict, Optional, Any
 import warnings
+import numpy as np
 
 from .grid import Grid
+
+
+def _crs_equal(crs1: Any, crs2: Any) -> bool:
+    """Compare two CRS representations reliably (handling strings, WKT, and rasterio CRS)."""
+    if crs1 in (None, 'Not specified', '') and crs2 in (None, 'Not specified', ''):
+        return True
+    if crs1 in (None, 'Not specified', '') or crs2 in (None, 'Not specified', ''):
+        return False
+    if str(crs1) == str(crs2):
+        return True
+    try:
+        from rasterio.crs import CRS
+        c1 = crs1 if isinstance(crs1, CRS) else CRS.from_user_input(crs1)
+        c2 = crs2 if isinstance(crs2, CRS) else CRS.from_user_input(crs2)
+        return c1 == c2
+    except Exception:
+        return False
 
 
 def inspect_grids(grid_files: List[str]) -> List[Dict[str, Any]]:
@@ -49,37 +67,34 @@ def inspect_grids(grid_files: List[str]) -> List[Dict[str, Any]]:
         print(f"\n[{i}] Loading: {os.path.basename(filepath)}")
         
         try:
-            # Load grid
-            grid = Grid.read(filepath)
+            # Read lightweight header metadata without loading full pixel arrays
+            hdr = Grid.read_header(filepath)
             
             # Get CRS if available
-            crs = grid.metadata.get('crs', 'Not specified')
-            
-            # Calculate approximate size
-            size_mb = (grid.data.nbytes / (1024 * 1024))
+            crs = hdr['crs'] if hdr['crs'] else 'Not specified'
             
             # Create info dict
             info = {
                 'index': i,
                 'filename': os.path.basename(filepath),
                 'filepath': filepath,
-                'cellsize': grid.cellsize,
+                'cellsize': hdr['cellsize'],
                 'crs': crs,
-                'bounds': grid.bounds,
-                'shape': grid.shape,
-                'size_mb': size_mb,
-                'nodata': grid.nodata_value
+                'bounds': hdr['bounds'],
+                'shape': hdr['shape'],
+                'size_mb': hdr['size_mb'],
+                'nodata': hdr['nodata']
             }
             
             grid_info_list.append(info)
             
             # Print details
-            print(f"    Resolution:  {grid.cellsize:.6f} units")
+            print(f"    Resolution:  {hdr['cellsize']:.6f} units")
             print(f"    CRS:         {crs}")
-            print(f"    Bounds:      {grid.bounds}")
-            print(f"    Dimensions:  {grid.nrows} rows × {grid.ncols} cols")
-            print(f"    Size:        {size_mb:.2f} MB")
-            print(f"    NoData:      {grid.nodata_value}")
+            print(f"    Bounds:      {hdr['bounds']}")
+            print(f"    Dimensions:  {hdr['nrows']} rows × {hdr['ncols']} cols")
+            print(f"    Size:        {hdr['size_mb']:.2f} MB")
+            print(f"    NoData:      {hdr['nodata']}")
             
         except Exception as e:
             print(f"    ERROR: Could not load grid: {e}")
@@ -118,14 +133,15 @@ def reproject_grids_to_reference(
     output_dir: Optional[str] = None,
     output_suffix: str = '_reprojected',
     method: str = 'bilinear',
-    skip_matching: bool = True
-) -> List[str]:
+    skip_matching: bool = True,
+    clip_to_reference: bool = False,
+) -> List[Optional[str]]:
     """
     Reproject multiple grids to match a reference grid's CRS and resolution.
     
-    This function takes a list of grid files and reprojects them all to match
-    a reference grid's spatial properties (CRS, resolution, extent). Useful for
-    preparing heterogeneous datasets for merging.
+    By default, preserves each grid's own spatial extent while aligning its CRS,
+    resolution, and pixel lattice to the reference grid (suitable for mosaicking).
+    Set ``clip_to_reference=True`` to crop every grid to the reference bounding box.
     
     Args:
         grid_files: List of paths to grid files to reproject
@@ -134,7 +150,8 @@ def reproject_grids_to_reference(
         output_dir: Directory for output files (default: same as input)
         output_suffix: Suffix to add to output filenames (default: '_reprojected')
         method: Resampling method ('bilinear', 'cubic', 'nearest', etc.)
-        skip_matching: If True, grids already matching reference are just copied
+        skip_matching: If True, grids already matching reference CRS/resolution/alignment are copied unchanged
+        clip_to_reference: If True, clip each grid to reference_grid's bounding box (default: False)
     
     Returns:
         List of output file paths (in same order as input)
@@ -219,20 +236,24 @@ def reproject_grids_to_reference(
             # Check if reprojection is needed
             needs_reproject = True
             
-            if skip_matching and grid_crs == ref_crs:
-                # Check if resolution matches too
-                cellsize_diff = abs(grid.cellsize - reference_grid.cellsize)
-                if cellsize_diff < 1e-6:  # Essentially same resolution
-                    print(f"    Already matches reference (CRS and resolution)")
-                    needs_reproject = False
+            if skip_matching and not clip_to_reference and _crs_equal(grid_crs, ref_crs):
+                # Check if resolution and pixel lattice match
+                if np.isclose(grid.cellsize, reference_grid.cellsize, rtol=1e-5):
+                    dx_off = abs((grid.xmin - reference_grid.xmin) / reference_grid.cellsize)
+                    dy_off = abs((grid.ymin - reference_grid.ymin) / reference_grid.cellsize)
+                    if abs(dx_off - round(dx_off)) < 1e-3 and abs(dy_off - round(dy_off)) < 1e-3:
+                        print(f"    Already matches reference (CRS, resolution, and pixel alignment)")
+                        needs_reproject = False
             
             if needs_reproject:
                 print(f"    Current CRS:  {grid_crs}")
                 print(f"    Current res:  {grid.cellsize:.6f}")
                 print(f"    Reprojecting to match reference...")
                 
-                # Reproject using match_grid
-                reprojected = grid.match_grid(reference_grid, method=method)
+                if clip_to_reference:
+                    reprojected = grid.match_grid(reference_grid, method=method)
+                else:
+                    reprojected = grid.align_to(reference_grid, method=method)
                 
                 print(f"    New CRS:      {reprojected.metadata.get('crs', 'Not specified')}")
                 print(f"    New res:      {reprojected.cellsize:.6f}")
