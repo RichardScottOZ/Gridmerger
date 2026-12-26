@@ -4,8 +4,6 @@ Command-line interface for GridMerge.
 
 import argparse
 import sys
-import os
-from typing import List
 from .grid import Grid
 from .merge import GridMerger
 from .adjust import GridAdjuster
@@ -37,7 +35,10 @@ def merge_command(args):
             result = GridMerger.merge_with_auto_leveling(
                 grids,
                 polynomial_degree=args.polynomial_degree,
-                feather=not args.no_feather
+                feather=not args.no_feather,
+                feather_distance=args.feather_distance,
+                leveling_method=args.leveling_method,
+                robust=args.robust,
             )
         else:
             # Manual control
@@ -48,7 +49,11 @@ def merge_command(args):
                 use_dc_shift=args.dc_shift,
                 use_scale=args.scale,
                 polynomial_degree=args.polynomial_degree if args.polynomial else None,
-                feather=not args.no_feather
+                feather=not args.no_feather,
+                feather_distance=args.feather_distance,
+                leveling_method=args.leveling_method,
+                overlap_priority=args.overlap_priority,
+                robust=args.robust,
             )
         
         print(f"Merged grid: {result.nrows}x{result.ncols}")
@@ -96,7 +101,8 @@ def level_command(args):
             grid, reference,
             use_dc_shift=args.dc_shift,
             use_scale=args.scale,
-            polynomial_degree=args.polynomial_degree if args.polynomial else None
+            polynomial_degree=args.polynomial_degree if args.polynomial else None,
+            robust=args.robust,
         )
         print("Leveling complete.")
     except Exception as e:
@@ -117,6 +123,7 @@ def level_command(args):
 
 def info_command(args):
     """Display grid information."""
+    had_error = False
     for filepath in args.input:
         print(f"\nGrid: {filepath}")
         try:
@@ -141,12 +148,15 @@ def info_command(args):
                 print(f"  No valid data")
             
             if grid.metadata:
+                if 'crs' in grid.metadata:
+                    print(f"  CRS: {grid.metadata['crs']}")
                 print(f"  Projection: {grid.metadata.get('projection', 'Unknown')}")
                 print(f"  Datum: {grid.metadata.get('datum', 'Unknown')}")
         except Exception as e:
             print(f"  Error: {e}", file=sys.stderr)
+            had_error = True
     
-    return 0
+    return 1 if had_error else 0
 
 
 def main():
@@ -167,10 +177,10 @@ Examples:
   gridmerge merge grid1.tif grid2.asc grid3.ers -o merged.tif --auto
   
   # Merge with manual control
-  gridmerge merge grid1.ers grid2.ers -o merged.tif --dc-shift --polynomial 1
+  gridmerge merge grid1.ers grid2.ers -o merged.tif --dc-shift --polynomial --polynomial-degree 1
   
   # Level one grid to another (different formats)
-  gridmerge level reference.tif input.asc -o leveled.ers --dc-shift --polynomial 2
+  gridmerge level reference.tif input.asc -o leveled.ers --dc-shift --polynomial --polynomial-degree 2
   
   # Display grid information
   gridmerge info grid1.tif grid2.asc grid3.ers
@@ -201,8 +211,18 @@ Examples:
                             choices=[1, 2, 3], help='Polynomial degree (default: 1)')
     merge_parser.add_argument('--no-feather', action='store_true',
                             help='Disable feathering in overlap regions')
+    merge_parser.add_argument('--feather-distance', type=float, default=None,
+                            help='Feathering distance in cells (default: auto)')
     merge_parser.add_argument('--priorities', type=int, nargs='+',
                             help='Priority values for each grid (higher = more important)')
+    merge_parser.add_argument('--leveling-method', choices=['chain', 'global', 'first'],
+                            default='chain',
+                            help='Multi-grid leveling strategy (default: chain)')
+    merge_parser.add_argument('--overlap-priority', choices=['blend', 'weighted', 'priority'],
+                            default='blend',
+                            help='Overlap combination strategy (default: blend)')
+    merge_parser.add_argument('--robust', action='store_true', default=False,
+                            help='Use outlier-resistant median / Huber IRLS leveling')
     merge_parser.set_defaults(func=merge_command)
     
     # Level command
@@ -220,6 +240,8 @@ Examples:
                             help='Apply polynomial surface correction')
     level_parser.add_argument('--polynomial-degree', type=int, default=1,
                             choices=[1, 2, 3], help='Polynomial degree (default: 1)')
+    level_parser.add_argument('--robust', action='store_true', default=False,
+                            help='Use outlier-resistant median / Huber IRLS leveling')
     level_parser.set_defaults(func=level_command)
     
     # Info command
