@@ -274,13 +274,13 @@ def demo_4_merge_different_crs_resolution():
     # Start with reference grid (no modification needed)
     grids_matched = [survey_a.copy()]  # Copy to avoid modifying original
     
-    print("\n   Matching Survey B...")
-    survey_b_matched = survey_b.match_grid(survey_a, method='average')
+    print("\n   Aligning Survey B (preserving extent)...")
+    survey_b_matched = survey_b.align_to(survey_a, method='average')
     grids_matched.append(survey_b_matched)
     print(f"   ✓ Survey B: {survey_b_matched.shape} @ {survey_b_matched.cellsize}m")
     
-    print("\n   Matching Survey C (includes reprojection)...")
-    survey_c_matched = survey_c.match_grid(survey_a, method='bilinear')
+    print("\n   Aligning Survey C (reprojecting while preserving extent)...")
+    survey_c_matched = survey_c.align_to(survey_a, method='bilinear')
     grids_matched.append(survey_c_matched)
     print(f"   ✓ Survey C: {survey_c_matched.shape} @ {survey_c_matched.cellsize}m, "
           f"{survey_c_matched.metadata.get('crs')}")

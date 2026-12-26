@@ -8,6 +8,8 @@ This example demonstrates chain leveling using a realistic scenario:
 - Comparison to direct leveling
 """
 
+import os
+import tempfile
 import numpy as np
 from gridmerge import Grid, GridAdjuster, GridMerger
 
@@ -267,15 +269,17 @@ def demonstrate_chain_leveling():
     print(f"  Data range: {merged.get_valid_data().min():.1f} to {merged.get_valid_data().max():.1f} nT")
     
     # Save results
+    out_dir = tempfile.gettempdir()
     try:
-        merged.write("/tmp/chain_leveled_regional_magnetic.asc")
-        print(f"\n✓ Saved: /tmp/chain_leveled_regional_magnetic.asc")
+        out_path = os.path.join(out_dir, "chain_leveled_regional_magnetic.asc")
+        merged.write(out_path)
+        print(f"\n✓ Saved: {out_path}")
         
         # Also save individual leveled grids
         for name, grid in zip(names, leveled):
-            filename = f"/tmp/leveled_{name}.asc"
+            filename = os.path.join(out_dir, f"leveled_{name}.asc")
             grid.write(filename)
-        print(f"✓ Saved individual leveled grids to /tmp/")
+        print(f"✓ Saved individual leveled grids to {out_dir}")
         
     except Exception as e:
         print(f"\n⚠ Could not save files: {e}")

@@ -7,6 +7,8 @@ This example demonstrates:
 3. The impact of both features
 """
 
+import os
+import tempfile
 import numpy as np
 from gridmerge import Grid, GridMerger, GridAdjuster
 
@@ -339,18 +341,23 @@ def main():
     print("SAVING EXAMPLE OUTPUTS")
     print("=" * 70)
     
+    out_dir = tempfile.gettempdir()
     try:
-        merged1.write("/tmp/example_non_intersecting.asc")
-        print("✓ Saved: /tmp/example_non_intersecting.asc")
+        p1 = os.path.join(out_dir, "example_non_intersecting.asc")
+        merged1.write(p1)
+        print(f"✓ Saved: {p1}")
         
-        merged2.write("/tmp/example_chain_leveled.asc")
-        print("✓ Saved: /tmp/example_chain_leveled.asc")
+        p2 = os.path.join(out_dir, "example_chain_leveled.asc")
+        merged2.write(p2)
+        print(f"✓ Saved: {p2}")
         
-        merged3.write("/tmp/example_with_priorities.asc")
-        print("✓ Saved: /tmp/example_with_priorities.asc")
+        p3 = os.path.join(out_dir, "example_with_priorities.asc")
+        merged3.write(p3)
+        print(f"✓ Saved: {p3}")
         
-        merged4.write("/tmp/example_combined.asc")
-        print("✓ Saved: /tmp/example_combined.asc")
+        p4 = os.path.join(out_dir, "example_combined.asc")
+        merged4.write(p4)
+        print(f"✓ Saved: {p4}")
     except Exception as e:
         print(f"⚠ Could not save files: {e}")
     

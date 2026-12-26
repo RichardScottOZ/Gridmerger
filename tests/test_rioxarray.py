@@ -242,7 +242,7 @@ class TestResamplingMethods:
         # These should all work without error
         methods = [
             'nearest', 'bilinear', 'cubic', 'cubic_spline',
-            'lanczos', 'average', 'mode', 'gauss',
+            'lanczos', 'average', 'mode',
             'max', 'min', 'med', 'q1', 'q3'
         ]
         

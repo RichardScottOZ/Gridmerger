@@ -10,6 +10,7 @@ This example shows:
 import numpy as np
 import sys
 import os
+import tempfile
 
 # Add parent directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -286,8 +287,8 @@ valid_data = merged_regional.data[merged_regional.data != merged_regional.nodata
 print(f"  Value range: {valid_data.min():.1f} to {valid_data.max():.1f}")
 print(f"  Mean value: {valid_data.mean():.1f}")
 
-# Save if output directory exists
-output_file = '/tmp/regional_compilation_100m.asc'
+# Save to temporary directory
+output_file = os.path.join(tempfile.gettempdir(), 'regional_compilation_100m.asc')
 try:
     merged_regional.write(output_file)
     print(f"\n✓ Saved to: {output_file}")

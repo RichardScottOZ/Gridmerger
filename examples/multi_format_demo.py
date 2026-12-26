@@ -5,6 +5,8 @@ This example demonstrates GridMerge's ability to work with different grid format
 without requiring conversion.
 """
 
+import os
+import tempfile
 import numpy as np
 from gridmerge import Grid, GridMerger
 
@@ -29,24 +31,29 @@ def create_sample_grids():
     legacy_grid.metadata['survey_type'] = 'legacy'
     
     # Save in different formats (fallback if GeoTIFF not available)
+    out_dir = tempfile.gettempdir()
     files = []
     
     try:
         print("  Saving magnetic survey as GeoTIFF...")
-        mag_grid.write("/tmp/magnetic_survey.tif")
-        files.append("/tmp/magnetic_survey.tif")
+        tif_path = os.path.join(out_dir, "magnetic_survey.tif")
+        mag_grid.write(tif_path)
+        files.append(tif_path)
     except ImportError:
         print("  ⚠ GeoTIFF not available, using ASCII instead...")
-        mag_grid.write("/tmp/magnetic_survey.asc")
-        files.append("/tmp/magnetic_survey.asc")
+        asc_path = os.path.join(out_dir, "magnetic_survey.asc")
+        mag_grid.write(asc_path)
+        files.append(asc_path)
     
     print("  Saving radiometric survey as ASCII Grid...")
-    rad_grid.write("/tmp/radiometric_survey.asc")
-    files.append("/tmp/radiometric_survey.asc")
+    rad_path = os.path.join(out_dir, "radiometric_survey.asc")
+    rad_grid.write(rad_path)
+    files.append(rad_path)
     
     print("  Saving legacy survey as ER Mapper...")
-    legacy_grid.write("/tmp/legacy_survey.ers")
-    files.append("/tmp/legacy_survey.ers")
+    ers_path = os.path.join(out_dir, "legacy_survey.ers")
+    legacy_grid.write(ers_path)
+    files.append(ers_path)
     
     return files
 
@@ -57,6 +64,12 @@ def demonstrate_format_conversion():
     print("Format Conversion Demo")
     print("=" * 60)
     
+    out_dir = tempfile.gettempdir()
+    demo_asc = os.path.join(out_dir, "demo.asc")
+    demo_tif = os.path.join(out_dir, "demo.tif")
+    demo_ers = os.path.join(out_dir, "demo.ers")
+    demo_conv_ers = os.path.join(out_dir, "demo_converted.ers")
+    
     # Create a test grid
     data = np.random.rand(30, 30) * 50 + 100
     grid = Grid(data.astype(np.float32), xmin=0, ymin=0, cellsize=5)
@@ -66,23 +79,23 @@ def demonstrate_format_conversion():
     
     # Save as ASCII
     print("\n2. Saving as ASCII Grid (.asc)...")
-    grid.write("/tmp/demo.asc")
+    grid.write(demo_asc)
     
     # Read ASCII and save as GeoTIFF (requires rasterio)
     print("3. Reading ASCII and converting to GeoTIFF...")
-    grid2 = Grid.read("/tmp/demo.asc")
+    grid2 = Grid.read(demo_asc)
     try:
-        grid2.write("/tmp/demo.tif")
+        grid2.write(demo_tif)
         print("   ✓ Converted to GeoTIFF")
     except ImportError:
         print("   ⚠ GeoTIFF support not available (install rasterio)")
         print("   Falling back to ERS format...")
-        grid2.write("/tmp/demo.ers")
+        grid2.write(demo_ers)
     
     # Read back and save as ER Mapper
     print("4. Converting to ER Mapper format...")
-    grid3 = Grid.read("/tmp/demo.asc")
-    grid3.write("/tmp/demo_converted.ers")
+    grid3 = Grid.read(demo_asc)
+    grid3.write(demo_conv_ers)
     print("   ✓ Converted to ERS")
 
 
@@ -120,19 +133,23 @@ def demonstrate_mixed_format_merge():
     
     # Save merged result in different formats
     print("\nSaving merged result in multiple formats...")
+    out_dir = tempfile.gettempdir()
     
     # Save as ASCII
-    merged.write("/tmp/merged_result.asc")
-    print("  ✓ Saved as ASCII Grid: /tmp/merged_result.asc")
+    out_asc = os.path.join(out_dir, "merged_result.asc")
+    merged.write(out_asc)
+    print(f"  ✓ Saved as ASCII Grid: {out_asc}")
     
     # Save as ERS
-    merged.write("/tmp/merged_result.ers")
-    print("  ✓ Saved as ER Mapper: /tmp/merged_result.ers")
+    out_ers = os.path.join(out_dir, "merged_result.ers")
+    merged.write(out_ers)
+    print(f"  ✓ Saved as ER Mapper: {out_ers}")
     
     # Save as GeoTIFF (if available)
     try:
-        merged.write("/tmp/merged_result.tif")
-        print("  ✓ Saved as GeoTIFF: /tmp/merged_result.tif")
+        out_tif = os.path.join(out_dir, "merged_result.tif")
+        merged.write(out_tif)
+        print(f"  ✓ Saved as GeoTIFF: {out_tif}")
     except ImportError:
         print("  ⚠ GeoTIFF support not available (install rasterio)")
     

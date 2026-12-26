@@ -5,6 +5,8 @@ This example demonstrates how to create synthetic grids and merge them
 using the GridMerge package.
 """
 
+import os
+import tempfile
 import numpy as np
 from gridmerge import Grid, GridMerger
 
@@ -93,12 +95,13 @@ def main():
     
     # Save grids (optional - requires write capability)
     print("\n4. Saving grids...")
+    out_dir = tempfile.gettempdir()
     try:
-        grid1.write_ers("/tmp/example_grid1.ers")
-        grid2.write_ers("/tmp/example_grid2.ers")
-        grid3.write_ers("/tmp/example_grid3.ers")
-        merged.write_ers("/tmp/example_merged.ers")
-        print("   Grids saved to /tmp/example_*.ers")
+        grid1.write_ers(os.path.join(out_dir, "example_grid1.ers"))
+        grid2.write_ers(os.path.join(out_dir, "example_grid2.ers"))
+        grid3.write_ers(os.path.join(out_dir, "example_grid3.ers"))
+        merged.write_ers(os.path.join(out_dir, "example_merged.ers"))
+        print(f"   Grids saved to {out_dir}")
     except Exception as e:
         print(f"   Could not save grids: {e}")
     

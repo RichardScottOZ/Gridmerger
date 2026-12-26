@@ -14,6 +14,7 @@ different surveys, regions, or time periods.
 import numpy as np
 import os
 import sys
+import tempfile
 
 # Add parent directory to path if running as script
 if __name__ == "__main__":
@@ -37,7 +38,7 @@ def create_test_grids_with_different_crs():
     print("="*80)
     
     # Create temporary directory
-    output_dir = "/tmp/gridmerge_batch_demo"
+    output_dir = os.path.join(tempfile.gettempdir(), "gridmerge_batch_demo")
     os.makedirs(output_dir, exist_ok=True)
     
     # Grid A: UTM Zone 55, 100m resolution

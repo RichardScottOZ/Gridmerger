@@ -6,6 +6,8 @@ It explains the algorithm, shows performance characteristics, and provides
 best practices for large-scale grid merging operations.
 """
 
+import os
+import tempfile
 import numpy as np
 import time
 from gridmerge import Grid, GridMerger
@@ -289,16 +291,17 @@ def main():
     print("SAVING RESULTS")
     print("═" * 70)
     
+    out_dir = tempfile.gettempdir()
     try:
-        output_file = "/tmp/merged_47_grids.asc"
+        output_file = os.path.join(out_dir, "merged_47_grids.asc")
         merged.write(output_file)
         print(f"  ✓ Saved merged grid: {output_file}")
         
         # Also save a few individual grids for reference
-        grids[0].write("/tmp/grid_000_reference.asc")
-        grids[23].write("/tmp/grid_023_middle.asc")
-        grids[46].write("/tmp/grid_046_last.asc")
-        print(f"  ✓ Saved sample individual grids")
+        grids[0].write(os.path.join(out_dir, "grid_000_reference.asc"))
+        grids[23].write(os.path.join(out_dir, "grid_023_middle.asc"))
+        grids[46].write(os.path.join(out_dir, "grid_046_last.asc"))
+        print(f"  ✓ Saved sample individual grids to {out_dir}")
     except Exception as e:
         print(f"  ⚠ Could not save files: {e}")
     

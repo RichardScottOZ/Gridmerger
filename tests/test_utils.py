@@ -120,10 +120,7 @@ def test_inspect_grids_with_error(temp_dir, capsys):
 
 
 def test_reproject_grids_basic(test_grids, temp_dir):
-    """Test basic grid reprojection without rioxarray."""
-    # This test checks the function structure
-    # Actual reprojection requires rioxarray
-    
+    """Test batch reprojection preserves extents and unifies CRS and resolution."""
     try:
         import rioxarray  # noqa: F401
         has_rioxarray = True
@@ -131,7 +128,6 @@ def test_reproject_grids_basic(test_grids, temp_dir):
         has_rioxarray = False
     
     if not has_rioxarray:
-        # Test that it raises appropriate error
         with pytest.raises(ImportError, match="rioxarray is required"):
             reproject_grids_to_reference(
                 grid_files=test_grids,
@@ -139,9 +135,21 @@ def test_reproject_grids_basic(test_grids, temp_dir):
                 output_dir=temp_dir
             )
     else:
-        # Skip actual reprojection test if rioxarray available
-        # (would require actual coordinate transformations)
-        pytest.skip("Reprojection requires actual CRS transformations")
+        out_dir = os.path.join(temp_dir, "aligned")
+        outputs = reproject_grids_to_reference(
+            grid_files=test_grids,
+            reference_index=0,
+            output_dir=out_dir
+        )
+        assert len(outputs) == 3
+        assert all(f is not None and os.path.exists(f) for f in outputs)
+        ref = Grid.read(outputs[0])
+        g1 = Grid.read(outputs[1])
+        assert np.isclose(g1.cellsize, ref.cellsize)
+        assert g1.metadata.get('crs') == ref.metadata.get('crs')
+        # Grid 2 starts at 505000..510000 (outside ref 500000..505000): extent must be preserved!
+        assert g1.xmax > ref.xmax
+        assert len(g1.get_valid_data()) > 0
 
 
 def test_reproject_grids_invalid_reference(test_grids, temp_dir):
@@ -167,18 +175,14 @@ def test_reproject_default_reference(test_grids, temp_dir, capsys):
     except ImportError:
         pytest.skip("rioxarray not installed")
     
-    # Call without specifying reference
-    # Should use index 0 by default
-    try:
-        reproject_grids_to_reference(
-            grid_files=test_grids,
-            output_dir=temp_dir
-        )
-        captured = capsys.readouterr()
-        assert "using first grid" in captured.out.lower() or "index 0" in captured.out
-    except Exception:
-        # May fail on actual reprojection, but should attempt it
-        pass
+    out_dir = os.path.join(temp_dir, "default_ref")
+    outputs = reproject_grids_to_reference(
+        grid_files=test_grids[:2],
+        output_dir=out_dir
+    )
+    captured = capsys.readouterr()
+    assert "using first grid" in captured.out.lower() or "index 0" in captured.out
+    assert all(f is not None and os.path.exists(f) for f in outputs)
 
 
 def test_prepare_for_merge(test_grids, temp_dir):
@@ -188,20 +192,15 @@ def test_prepare_for_merge(test_grids, temp_dir):
     except ImportError:
         pytest.skip("rioxarray not installed")
     
-    # Should call reproject_grids_to_reference with specific settings
-    try:
-        output_files = prepare_grids_for_merge(
-            grid_files=test_grids,
-            reference_index=0,
-            output_dir=temp_dir
-        )
-        
-        # Check that it returns a list
-        assert isinstance(output_files, list)
-        assert len(output_files) == len(test_grids)
-    except Exception:
-        # May fail on actual reprojection
-        pass
+    out_dir = os.path.join(temp_dir, "prepared")
+    output_files = prepare_grids_for_merge(
+        grid_files=test_grids[:2],
+        reference_index=0,
+        output_dir=out_dir
+    )
+    assert isinstance(output_files, list)
+    assert len(output_files) == 2
+    assert all(f is not None and os.path.exists(f) for f in output_files)
 
 
 def test_inspect_returns_structured_data(test_grids):
@@ -247,18 +246,12 @@ def test_output_directory_creation(test_grids, temp_dir):
     new_dir = os.path.join(temp_dir, "new_output_dir")
     assert not os.path.exists(new_dir)
     
-    try:
-        reproject_grids_to_reference(
-            grid_files=test_grids,
-            reference_index=0,
-            output_dir=new_dir
-        )
-        
-        # Directory should be created
-        assert os.path.exists(new_dir)
-    except Exception:
-        # May fail on actual reprojection, but directory should be created
-        assert os.path.exists(new_dir)
+    reproject_grids_to_reference(
+        grid_files=test_grids[:2],
+        reference_index=0,
+        output_dir=new_dir
+    )
+    assert os.path.exists(new_dir)
 
 
 if __name__ == "__main__":

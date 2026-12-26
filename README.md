@@ -19,7 +19,8 @@ GridMerge provides comprehensive tools for:
   - Automatic overlap detection
   - Priority-based merging
   - Feathering/blending in overlap regions
-  - **Scales to 47+ grids** (or hundreds more) - See [LARGE_SCALE_MERGING.md](LARGE_SCALE_MERGING.md)
+  - **Scales to 47+ grids** (or hundreds more) - See [LARGE_SCALE_MERGING.md](documentation/LARGE_SCALE_MERGING.md)
+  - **Multi-grid leveling**: Chain (maximum-overlap spanning tree) and simultaneous global least-squares leveling, plus optional outlier-resistant (`robust=True`) estimation
 - **Resampling & Reprojection** (with rioxarray):
   - Resample grids to different resolutions
   - Reproject grids to different coordinate systems
@@ -93,7 +94,7 @@ gridmerge merge grid1.ers grid2.ers -o merged.tif --dc-shift --polynomial --poly
 
 Level one grid to another (different formats):
 ```bash
-gridmerge level reference.tif input.asc -o leveled.ers --dc-shift --polynomial 2
+gridmerge level reference.tif input.asc -o leveled.ers --dc-shift --polynomial --polynomial-degree 2
 ```
 
 Convert between formats:
@@ -270,7 +271,7 @@ merged.write("merged_47_grids.tif")
 
 **Performance:** ~1-3 seconds per grid for 50×50 cells, linear scaling to hundreds of grids.
 
-**See [LARGE_SCALE_MERGING.md](LARGE_SCALE_MERGING.md) for complete guide including:**
+**See [LARGE_SCALE_MERGING.md](documentation/LARGE_SCALE_MERGING.md) for complete guide including:**
 - Algorithm explanation
 - Performance characteristics
 - Memory considerations
@@ -306,13 +307,13 @@ merged = GridMerger.merge_multiple_grids(
 )
 ```
 
-**See [NON_INTERSECTING_GRIDS.md](NON_INTERSECTING_GRIDS.md) for detailed guide on:**
+**See [NON_INTERSECTING_GRIDS.md](examples/NON_INTERSECTING_GRIDS.md) for detailed guide on:**
 - How DC shift/leveling works without overlap
 - Solutions for non-intersecting grids (chain leveling)
 - Quality classification and its impact
 - Combined scenarios and best practices
 
-**See [CHAIN_LEVELING.md](CHAIN_LEVELING.md) for comprehensive guide on:**
+**See [CHAIN_LEVELING.md](documentation/CHAIN_LEVELING.md) for comprehensive guide on:**
 - What chain leveling means (leveling through geographic neighbors)
 - Real-world aeromagnetic survey examples (TMI, RTP)
 - Geographic vs data type connections (GEOGRAPHY matters, not data type!)
@@ -339,7 +340,7 @@ if len(set(cellsizes)) > 1:
     print("Resample to common resolution before merging!")
 ```
 
-**See [DIFFERENT_RESOLUTIONS.md](DIFFERENT_RESOLUTIONS.md) for complete guide on manual resampling using GDAL, rasterio, or scipy.**
+**See [DIFFERENT_RESOLUTIONS.md](documentation/DIFFERENT_RESOLUTIONS.md) for complete guide on manual resampling using GDAL, rasterio, or scipy.**
 
 #### Automatic Resampling and Reprojection (rioxarray)
 
@@ -376,20 +377,21 @@ grid_geo = grid.reproject(target_crs='EPSG:4326', method='bilinear')
 grid_utm54 = grid.reproject(target_crs='EPSG:32754', method='bilinear')
 ```
 
-**Match to reference grid (resolution + CRS + extent):**
+**Align to reference grid (resolution + CRS + pixel lattice, preserving extent for mosaicking):**
 ```python
 # Load grids with different resolutions and CRS
 reference = Grid.read("reference_100m_utm55.tif")  # 100m, UTM 55S
 survey_a = Grid.read("survey_50m_utm55.tif")       # 50m, UTM 55S
 survey_b = Grid.read("survey_200m_utm54.tif")      # 200m, UTM 54S (different zone!)
 
-# Match both surveys to reference grid
-survey_a_matched = survey_a.match_grid(reference, method='average')
-survey_b_matched = survey_b.match_grid(reference, method='bilinear')
+# Align both surveys to reference grid while preserving each survey's full extent
+# (use match_grid() instead if you explicitly want to clip to the reference bounds)
+survey_a_aligned = survey_a.align_to(reference, method='average')
+survey_b_aligned = survey_b.align_to(reference, method='bilinear')
 
-# Now all grids have same resolution, CRS, and extent - ready to merge!
+# Now all grids have same resolution, CRS, and pixel alignment - ready to merge!
 merged = GridMerger.merge_with_auto_leveling(
-    [reference, survey_a_matched, survey_b_matched]
+    [reference, survey_a_aligned, survey_b_aligned]
 )
 ```
 
@@ -407,17 +409,18 @@ grids = [
 # Choose reference (typically highest quality or most coverage)
 reference = grids[0]
 
-# Match all other grids to reference
-grids_matched = [reference.copy()]
+# Align all other grids to reference (preserving their spatial extents)
+grids_aligned = [reference.copy()]
 for grid in grids[1:]:
-    grids_matched.append(grid.match_grid(reference, method='bilinear'))
+    grids_aligned.append(grid.align_to(reference, method='bilinear'))
 
-# Merge with leveling
+# Merge with leveling (chain or global least-squares)
 merged = GridMerger.merge_with_auto_leveling(
-    grids_matched,
+    grids_aligned,
     use_dc_shift=True,
     polynomial_degree=1,
-    feather_distance=10
+    feather_distance=10,
+    leveling_method='global',
 )
 
 merged.write("merged_unified.tif")
@@ -428,7 +431,7 @@ merged.write("merged_unified.tif")
 - `'bilinear'`: Bilinear interpolation (smooth, general purpose)
 - `'cubic'`: Cubic interpolation (smoother, higher quality)
 - `'average'`: Average of cells (best for downsampling)
-- And many more (lanczos, gauss, mode, min, max, etc.)
+- And many more (`lanczos`, `cubic_spline`, `mode`, `min`, `max`, `med`, `q1`, `q3`)
 
 **xarray Integration:**
 ```python
@@ -445,7 +448,8 @@ grid_back = Grid.from_xarray(da)
 
 **See also:**
 - [examples/rioxarray_demo.py](examples/rioxarray_demo.py) - Complete working examples
-- [DIFFERENT_RESOLUTIONS.md](DIFFERENT_RESOLUTIONS.md) - Manual resampling guide
+- [documentation/RIOXARRAY_GUIDE.md](documentation/RIOXARRAY_GUIDE.md) - rioxarray guide
+- [documentation/DIFFERENT_RESOLUTIONS.md](documentation/DIFFERENT_RESOLUTIONS.md) - Manual resampling guide
 - Resolution strategy selection (finest, coarsest, median)
 - Real-world examples and workflows
 
@@ -653,7 +657,7 @@ Uses distance transform to create smooth weights that fade toward grid edges, en
 
 ## Requirements
 
-- Python >= 3.8
+- Python >= 3.9
 - NumPy >= 1.20.0
 - SciPy >= 1.7.0 (for distance transforms in feathering)
 
